@@ -23,6 +23,7 @@ return {
 			"vuels",
 			"vtsls",
 			"ember",
+			"copilot",
 		},
 	},
 }

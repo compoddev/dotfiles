@@ -65,6 +65,7 @@ return {
 			"sqlls",
 			"pyright",
 			"ember",
+			"copilot",
 		}
 
 		local generic_config = {
@@ -89,6 +90,8 @@ return {
 			configNamespace = "typescript",
 		}
 		local vtsls_config = {
+			on_attach = on_attach,
+			capabilities = capabilities,
 			settings = {
 				vtsls = {
 					tsserver = {
@@ -101,7 +104,10 @@ return {
 			filetypes = tsserver_filetypes,
 		}
 
-		local vue_ls_config = {}
+		local vue_ls_config = {
+			on_attach = on_attach,
+			capabilities = capabilities,
+		}
 		vim.lsp.config("vtsls", vtsls_config)
 		vim.lsp.config("vue_ls", vue_ls_config)
 		vim.lsp.enable({ "vtsls", "vue_ls" })
