@@ -4,4 +4,5 @@ alias t="tmux"
 alias ta="tmux attach"
 alias htop="btop"
 alias lg="lazygit"
+alias weather="stormy"
 

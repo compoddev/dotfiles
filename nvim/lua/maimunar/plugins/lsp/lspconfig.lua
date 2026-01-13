@@ -65,7 +65,6 @@ return {
 			"sqlls",
 			"pyright",
 			"ember",
-			"copilot",
 		}
 
 		local generic_config = {
