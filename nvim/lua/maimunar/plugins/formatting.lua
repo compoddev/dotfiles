@@ -4,19 +4,33 @@ return {
 	event = { "BufReadPre", "BufNewFile" }, -- to disable, comment this out
 	config = function()
 		local conform = require("conform")
+		local util = require("conform.util")
+		-- vite-plus projects format with `vp fmt` (config in vite.config.ts), others with prettier
+		local web = { "vp", "prettier", stop_after_first = true }
 
 		conform.setup({
+			formatters = {
+				vp = {
+					command = util.from_node_modules("vp"),
+					args = { "fmt", "--stdin-filepath", "$FILENAME" },
+					cwd = util.root_file({ "vite.config.ts" }),
+					condition = function(_, ctx)
+						local root = vim.fs.root(ctx.dirname, "vite.config.ts")
+						return root ~= nil and vim.uv.fs_stat(root .. "/node_modules/.bin/vp") ~= nil
+					end,
+				},
+			},
 			formatters_by_ft = {
-				javascript = { "prettier" },
-				typescript = { "prettier" },
-				javascriptreact = { "prettier" },
-				typescriptreact = { "prettier" },
+				javascript = web,
+				typescript = web,
+				javascriptreact = web,
+				typescriptreact = web,
 				svelte = { "prettier" },
-				css = { "prettier" },
+				css = web,
 				html = { "prettier" },
-				json = { "prettier" },
-				yaml = { "prettier" },
-				markdown = { "prettier" },
+				json = web,
+				yaml = web,
+				markdown = web,
 				graphql = { "prettier" },
 				vue = { "prettier" },
 				mdx = { "prettier" },

@@ -4,9 +4,9 @@ return {
 	lazy = false,
 	opts = {
 		bigfile = { enabled = true },
-		dashboard = require("maimunar.plugins.utils.dashboard"),
 		explorer = { enabled = true },
 		git = { enabled = true },
+		image = { enabled = true },
 		indent = { enabled = true, animate = { enabled = false } },
 		input = { enabled = true },
 		lazygit = { enabled = true },

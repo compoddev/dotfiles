@@ -19,6 +19,19 @@ keymap.set("n", "<leader>nh", ":nohl<CR>", { desc = "Clear search highlights" })
 -- delete single character without copying into register
 keymap.set("n", "x", '"_x')
 
+-- Open the tmux project picker without creating a shared temporary window.
+vim.keymap.set("n", "<C-f>", function()
+  if not vim.env.TMUX then
+    vim.notify("Start Neovim inside tmux to use the project picker", vim.log.levels.WARN)
+    return
+  end
+  vim.system({ vim.fn.expand("~/.local/scripts/tmux-sessionizer"), "--popup" }, { text = true }, function(result)
+    if result.code ~= 0 then
+      vim.schedule(function() vim.notify(result.stderr, vim.log.levels.ERROR) end)
+    end
+  end)
+end, { desc = "Switch tmux project" })
+
 -- window management
 keymap.set("n", "<leader>sv", "<C-w>v", { desc = "Split window vertically" })
 keymap.set("n", "<leader>sh", "<C-w>s", { desc = "Split window horizontally" })
