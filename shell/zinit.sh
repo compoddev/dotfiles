@@ -21,8 +21,6 @@ zinit snippet OMZP::git
 # Load completions
 autoload -Uz compinit && compinit
 
-zinit load atuinsh/atuin 
-
 zinit cdreplay -q
 
 # ---- Bat ----
