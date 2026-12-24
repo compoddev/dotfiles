@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Download Warcraft III peon/peasant clips for tmux-agents and link the defaults.
+#
+# library/          every clip, named after its line
+# <event>/          symlinks into library/; tmux-agents plays a random one
+#                   events: start (session opened), prompt (prompt sent),
+#                           done (turn finished), blocked (needs your input)
+#
+# Customise by adding/removing symlinks, e.g.
+#   ln -s ../library/peon-work-work.wav ~/.local/share/tmux-agents/sounds/prompt/
+# An empty or missing event folder is silent. Existing event folders are left alone.
+set -euo pipefail
+
+dir="${TMUX_AGENTS_SOUNDS:-${XDG_DATA_HOME:-$HOME/.local/share}/tmux-agents/sounds}"
+base="https://raw.githubusercontent.com/PeonPing/og-packs/main"
+
+library=(
+  "peon/PeonReady1        peon-ready-to-work"
+  "peon/PeonWhat4         peon-something-need-doing"
+  "peon/PeonWhat1         peon-yes"
+  "peon/PeonWhat2         peon-hmm"
+  "peon/PeonWhat3         peon-what-you-want"
+  "peon/PeonYes1          peon-i-can-do-that"
+  "peon/PeonYes2          peon-be-happy-to"
+  "peon/PeonYes3          peon-work-work"
+  "peon/PeonYes4          peon-okie-dokie"
+  "peon/PeonYesAttack3    peon-ill-try"
+  "peon/PeonWorkComplete  peon-work-complete"
+  "peon/PeonWarcry1       peon-why-not"
+  "peon/PeonAngry1        peon-whaaat"
+  "peon/PeonAngry2        peon-me-busy-leave-me-alone"
+  "peon/PeonAngry3        peon-no-time-for-play"
+  "peon/PeonAngry4        peon-me-not-that-kind-of-orc"
+  "peon/PeonDeath         peon-ugh"
+  "peasant/PeasantReady1  peasant-ready-to-work"
+  "peasant/PeasantWhat1   peasant-yes-milord"
+  "peasant/PeasantWhat2   peasant-what-is-it"
+  "peasant/PeasantWhat3   peasant-more-work"
+  "peasant/PeasantWhat4   peasant-what"
+  "peasant/PeasantYes1    peasant-right-o"
+  "peasant/PeasantYes3    peasant-all-right"
+  "peasant/PeasantYes4    peasant-off-i-go-then"
+  "peasant/PeasantJobDone peasant-jobs-done"
+  "peasant/PeasantAngry3  peasant-help-im-being-repressed"
+)
+
+# event  default clips (prompt is off by default; link e.g. peon-work-work there)
+defaults=(
+  "start   peon-ready-to-work peon-something-need-doing"
+  "done    peon-work-complete peasant-jobs-done"
+  "blocked peon-hmm peon-yes"
+  "prompt"
+)
+
+mkdir -p "$dir/library"
+for entry in "${library[@]}"; do
+  read -r src name <<<"$entry"
+  out="$dir/library/$name.wav"
+  [[ -s $out ]] && continue
+  pack=${src%%/*}; file=${src#*/}
+  curl -fsSL "$base/$pack/sounds/$file.wav" -o "$out.tmp" && mv "$out.tmp" "$out"
+  echo "fetched $name"
+done
+
+for entry in "${defaults[@]}"; do
+  read -r event names <<<"$entry"
+  [[ -d $dir/$event ]] && continue
+  mkdir -p "$dir/$event"
+  for name in $names; do ln -s "../library/$name.wav" "$dir/$event/$name.wav"; done
+  echo "linked $event: ${names:-(none)}"
+done
+echo "sounds in $dir"

@@ -19,7 +19,8 @@ status_battery="#[bg=$bg,fg=$secondary]$battery#[bg=$bg,fg=$secondary]"
 
 status_time="#[bg=$bg,fg=$secondary]%a %d %H:%M#[bg=$bg,fg=${secondary}]"
 
-status_right="$status_cpu $status_separator $status_battery $status_separator $status_time"
+status_agents="#(~/.local/scripts/tmux-agents status | sed '/./s/$/ $status_separator /')"
+status_right="#[fg=$primary]$status_agents$status_cpu $status_separator $status_battery $status_separator $status_time"
 
 # Setup
 window_status_format=' #I #W '
@@ -36,5 +37,6 @@ set-option -g status-right "$status_right"
 set-window-option -g window-status-separator "$separator"
 
 set-option -g window-status-style "bg=${bg},fg=${fg}"
+set-option -g window-status-current-style "bg=${bg},fg=${primary}"
 set-option -g window-status-format "$window_status_format"
 set-option -g window-status-current-format "#[bg=${bg},fg=${primary}]${window_status_format}#[fg=${bg},bg=default]"

@@ -1,23 +1,6 @@
 #!/usr/bin/env bash
-# setting the locale, some users have issues with different locales, this forces the correct one
+# Fast, nonblocking macOS CPU indicator; tolerate unavailable process metrics.
 export LC_ALL=en_US.UTF-8
-
-current_dir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-source $current_dir/utils.sh
-
-get_percent()
-{
-      cpuvalue=$(ps -A -o %cpu | awk -F. '{s+=$1} END {print s}')
-      cpucores=$(sysctl -n hw.logicalcpu)
-      cpuusage=$(( cpuvalue / cpucores ))
-      percent="$cpuusage%"
-      normalize_percent_len $percent
-}
-
-main() {
-  echo " $(get_percent)"
-  sleep 5
-}
-
-# run main driver
-main
+cores=$(sysctl -n hw.logicalcpu 2>/dev/null) || exit 0
+[[ "$cores" =~ ^[1-9][0-9]*$ ]] || exit 0
+ps -A -o %cpu= 2>/dev/null | awk -v cores="$cores" '{sum += $1} END {printf " %.0f%%\n", sum / cores}'

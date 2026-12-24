@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Local Pi/Claude/Codex attention state, tmux picker, desktop notification delivery and recovery."""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = Path(os.environ.get('PI_TMUX_STATE_DIR', Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))/'tmux-agents'))
+ATTENTION = {'done', 'blocked', 'error', 'interrupted'}
+# One folder per event (start, prompt, done, blocked); a random clip from it plays. See fetch-sounds.
+SOUNDS = Path(os.environ.get('TMUX_AGENTS_SOUNDS', Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))/'tmux-agents/sounds'))
+SOUND_VOLUME = os.environ.get('TMUX_AGENTS_SOUND_VOLUME', '0.6')
+# Pi records come from its extension; Claude Code and Codex report through `hook <agent>`.
+RESUME = {'pi': lambda r: ['pi','--session',r['sessionFile']],
+          'claude': lambda r: ['claude','--resume',r['sessionId']],
+          'codex': lambda r: ['codex','resume',r['sessionId']]}
+
+def agent(r):
+    return r.get('agent','pi')
+
+def clean(text):
+    return re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', str(text)).replace('#', '＃')
+
+def run(args, **kwargs):
+    return subprocess.run(args, text=True, capture_output=True, timeout=5, **kwargs)
+
+def tmux(record, *args):
+    return run(['tmux', '-S', record['socket'], *args])
+
+def live(record):
+    if record.get('closed'): return False
+    try:
+        p = run(['ps', '-p', str(int(record['pid'])), '-o', 'lstart='])
+        return p.returncode == 0 and p.stdout.strip() == record.get('processStart')
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError): return False
+
+def records():
+    result=[]
+    for path in (ROOT/'agents').glob('*.json'):
+        try:
+            r=json.loads(path.read_text())
+            if not re.fullmatch(r'[a-f0-9]{24}', r['id']): continue
+            r['live']=live(r)
+            if not r['live'] and r['state'] in {'working','waiting','blocked','idle'} and not r.get('closed'):
+                r['state']='interrupted'
+            r['token']=hashlib.sha256(f"{r['owner']}:{r['turn']}:{r['state']}".encode()).hexdigest()
+            try: r['seen']=(ROOT/'seen'/r['id']).read_text().strip()==r['token']
+            except FileNotFoundError: r['seen']=False
+            result.append(r)
+        except (OSError, ValueError, KeyError): continue
+    return sorted(result, key=lambda r: (0 if r['state'] in ATTENTION and not r['seen'] else 1, -r['updated']))
+
+def get(agent_id):
+    return next((r for r in records() if r['id']==agent_id), None)
+
+def mark(folder, record, text):
+    path=ROOT/folder/record['id']; path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    temp=path.with_suffix(f'.{os.getpid()}.tmp'); temp.write_text(text); temp.chmod(0o600); temp.replace(path)
+
+def play(event,force=False):
+    # Detached so the hook returns at once and a timeout kill never cuts the clip.
+    if (ROOT/'muted').exists() and not force or not shutil.which('afplay'): return
+    clips=[p for p in (SOUNDS/event).glob('*') if p.suffix.lower() in {'.wav','.mp3','.aiff','.m4a'} and p.exists()]
+    if clips:
+        subprocess.Popen(['afplay','-v',SOUND_VOLUME,str(random.choice(clips))],stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+
+def sound(arg):
+    # `sound on|off|toggle` mutes every agent at once; `sound <event>` previews that folder.
+    flag=ROOT/'muted'
+    if arg=='toggle': arg='on' if flag.exists() else 'off'
+    if arg=='off': ROOT.mkdir(parents=True,exist_ok=True,mode=0o700); flag.touch()
+    elif arg=='on': flag.unlink(missing_ok=True)
+    elif arg not in (None,'status'):
+        if not (SOUNDS/arg).is_dir(): raise ValueError(f'No sound folder {SOUNDS/arg}')
+        return play(arg,force=True)
+    print('sounds '+('off' if flag.exists() else 'on')+f' ({SOUNDS})')
+
+def notifier():
+    return shutil.which('alerter') or next((str(p) for p in (Path('/opt/homebrew/bin/alerter'),Path('/usr/local/bin/alerter')) if p.exists()), None)
+
+def acknowledge(r):
+    mark('seen',r,r['token'])
+    if notifier() and os.environ.get('PI_TMUX_NOTIFICATIONS')!='off':
+        subprocess.Popen([notifier(),'--remove',f"pi-{r['id']}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def current_client():
+    # Popup binding supplies this explicitly; shell invocation is accepted only
+    # when exactly one client is attached to the caller's session.
+    if os.environ.get('TMUX_AGENT_CLIENT'): return os.environ['TMUX_AGENT_CLIENT']
+    pane=os.environ.get('TMUX_PANE')
+    if not pane: raise ValueError('Run inside tmux or pass --client')
+    sid=run(['tmux','display-message','-p','-t',pane,'#{session_id}']).stdout.strip()
+    rows=run(['tmux','list-clients','-F','#{client_name}\t#{session_id}']).stdout.splitlines()
+    clients=[x.split('\t')[0] for x in rows if x.endswith('\t'+sid)]
+    if len(clients)!=1: raise ValueError('Use prefix a to select the intended client')
+    return clients[0]
+
+def same_pane(r):
+    if not r['live']: return False
+    result=tmux(r,'show-options','-pqv','-t',r['pane'],'@pi_agent_id')
+    return result.returncode==0 and result.stdout.strip()==r['id']
+
+def open_agent(r,client):
+    destination=r
+    if not same_pane(destination):
+        destination=next((p for p in records() if p['sessionFile']==r.get('parentSession') and same_pane(p)), None)
+    if destination:
+        result=tmux(destination,'switch-client','-c',client,'-t',destination['pane'])
+        if result.returncode: raise ValueError(result.stderr.strip())
+        result=tmux(destination,'select-pane','-t',destination['pane'])
+        if result.returncode: raise ValueError(result.stderr.strip())
+        acknowledge(r)
+    else:
+        preview(r)
+        print('\nNo live pane. Use prefix R to resume the root conversation; resume children through their parent.')
+        if sys.stdin.isatty(): input('\nEnter to return ')
+        acknowledge(r)
+
+def preview(r):
+    print(f"{clean(r['name'])} · {r['state']}\n{clean(r['cwd'])}\n")
+    if same_pane(r):
+        print(tmux(r,'capture-pane','-p','-J','-t',r['pane'],'-S','-35').stdout)
+    else:
+        # Show the latest assistant text from the saved conversation, no tool data.
+        # Pi and Claude store {message: …}; Codex stores {payload: {type: message, …}}.
+        try:
+            message=''
+            with open(r['sessionFile']) as stream:
+                for line in stream:
+                    try: e=json.loads(line)
+                    except ValueError: continue
+                    m=e.get('message') or (e.get('payload') if isinstance(e.get('payload'),dict) and e['payload'].get('type')=='message' else None) or {}
+                    if isinstance(m,dict) and m.get('role')=='assistant' and isinstance(m.get('content'),list):
+                        message='\n'.join(x.get('text','') for x in m['content'] if isinstance(x,dict) and x.get('type') in {'text','output_text'}) or message
+            print(clean(message[-8000:]))
+        except OSError: print('Saved conversation unavailable.')
+
+def recover(r,client):
+    if same_pane(r): return open_agent(r,client)
+    if r['child']: raise ValueError('Resume this child by name through the parent; its restricted loadout must be preserved.')
+    if any(p['live'] and p['sessionFile']==r['sessionFile'] for p in records()):
+        raise ValueError('This conversation is already running. Open its existing pane.')
+    if agent(r)=='pi' and not Path(r['sessionFile']).is_file(): raise ValueError('Saved session file is missing')
+    if agent(r)!='pi' and not r.get('sessionId'): raise ValueError('No session ID recorded for this conversation')
+    if not Path(r['cwd']).is_dir(): raise ValueError('Original project directory is missing')
+    # Serialize recovery clicks; do not allow a second launch before registration.
+    lock=ROOT/'recovery.lock'; lock.parent.mkdir(parents=True,exist_ok=True)
+    with lock.open('a') as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX)
+        pending=ROOT/f"resume-{r['id']}"
+        if pending.exists() and time.time()-pending.stat().st_mtime<30: raise ValueError('Resume is already starting')
+        if any(p['live'] and p['sessionFile']==r['sessionFile'] for p in records()): raise ValueError('Session is already running')
+        pending.touch()
+        rows=run(['tmux','list-clients','-F','#{client_name}\t#{session_id}']).stdout.splitlines()
+        session=next((x.split('\t')[1] for x in rows if x.split('\t')[0]==client), None)
+        if not session: raise ValueError('Invoking tmux client is no longer attached')
+        command=RESUME[agent(r)](r)
+        if r.get('agentDir'): command=['env',f"PI_CODING_AGENT_DIR={r['agentDir']}",*command]
+        launch='exec '+shlex.join(command)
+        result=run(['tmux','new-window','-d','-P','-F','#{pane_id}','-t',session+':','-n',agent(r)+'-resume','-c',r['cwd'],'/bin/zsh','-lic',launch])
+        if result.returncode:
+            pending.unlink(missing_ok=True); raise ValueError(result.stderr.strip())
+        pane=result.stdout.strip()
+        run(['tmux','switch-client','-c',client,'-t',pane])
+        acknowledge(r)
+
+def picker(client,recovery=False):
+    items=[r for r in records() if (not r['child'] if recovery else r['live'] or r['state'] in ATTENTION and not r['seen'])]
+    if not items:
+        print('No tracked agent sessions. Start/restart Pi, Claude or Codex inside tmux to register it.'); time.sleep(1); return
+    lines='\n'.join(f"{r['id']}\t{'*' if not r['seen'] and r['state'] in ATTENTION else ' '} {r['state']:11} {agent(r):6} {clean(r['name'])}\t{clean(r['cwd'])}" for r in items)
+    helper=shlex.quote(str(Path(__file__).resolve()))
+    p=subprocess.run(['fzf','--delimiter=\t','--with-nth=2,3','--prompt=Resume\u003e ' if recovery else '--prompt=Agents\u003e ',
+        '--header=Enter: resume saved root (no prompt replay)' if recovery else '--header=Enter: open + acknowledge · Esc: leave unread · Ctrl-x: forget finished · Ctrl-d: forget selected',
+        '--preview',helper+' preview {1}','--preview-window=down:60%:wrap',
+        *([] if recovery else ['--bind','ctrl-x:execute('+helper+' prune)+abort','--bind','ctrl-d:execute-silent('+helper+' prune {1})+abort'])],
+        input=lines,text=True,stdout=subprocess.PIPE)
+    if p.returncode==0 and p.stdout:
+        r=get(p.stdout.split('\t')[0]); (recover if recovery else open_agent)(r,client)
+
+def by_session():
+    # Live records paired with the tmux session that currently holds their pane.
+    names={}
+    for r in records():
+        if not r['live']: continue
+        if r['socket'] not in names:
+            rows=run(['tmux','-S',r['socket'],'list-panes','-a','-F','#{pane_id}\t#{session_name}']).stdout.splitlines()
+            names[r['socket']]=dict(x.split('\t',1) for x in rows if '\t' in x)
+        session=names[r['socket']].get(r['pane'])
+        if session: yield session,r
+
+def ack_session(target):
+    # Visiting a session counts as reading its finished results.
+    session=run(['tmux','display-message','-p','-t',target,'#{session_name}']).stdout.strip()
+    for name,r in by_session():
+        if name==session and r['state'] in ATTENTION and not r['seen']: acknowledge(r)
+
+def status():
+    # One label per tmux session with a live agent: ○ while anything there is
+    # still running or waiting on you, ✓ once finished and not yet acknowledged.
+    sessions={}
+    for session,r in by_session():
+        if r['state'] in {'working','waiting','blocked'}: sessions[session]='○'
+        elif r['state']=='done' and not r['seen'] and not r['child']: sessions.setdefault(session,'✓')
+    print(' '.join(f"{mark} {clean(name)}" for name,mark in sessions.items()),end='')
+
+def prune(agent_id=None):
+    # Forget agents whose process is gone; saved Pi conversations stay on disk.
+    removed=0
+    for r in records():
+        if r['live'] or (agent_id and r['id']!=agent_id): continue
+        for folder in ('agents','seen','notified','delivery','delivery-error'):
+            (ROOT/folder/(r['id']+('.json' if folder=='agents' else ''))).unlink(missing_ok=True)
+        removed+=1
+    for stale in ROOT.glob('launch-*'):
+        if time.time()-stale.stat().st_mtime>60: stale.unlink(missing_ok=True)
+    print(f'Removed {removed} finished agent record(s).')
+
+def reserve_session(session_file):
+    ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (ROOT/'session-launch.lock').open('a') as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX)
+        if any(r['live'] and os.path.realpath(r['sessionFile'])==os.path.realpath(session_file) for r in records()):
+            raise ValueError('This Pi conversation is already running; open its existing pane.')
+        key=hashlib.sha256(os.path.realpath(session_file).encode()).hexdigest()
+        pending=ROOT/('launch-'+key)
+        if pending.exists() and time.time()-pending.stat().st_mtime<60:
+            raise ValueError('This conversation is already starting. Retry after one minute if launch failed.')
+        pending.touch(mode=0o600)
+
+def deliver(agent_id,token):
+    r=get(agent_id)
+    pending=ROOT/'delivery'/str(agent_id)
+    if not r or r['token']!=token or r['seen']:
+        if pending.exists() and pending.read_text()==token: pending.unlink(missing_ok=True)
+        return
+    try:
+        result=subprocess.run([notifier(),'--title',agent(r).title()+' · '+clean(r['name'])[:70],
+            '--message',{'done':'Finished. Open Ctrl-a a to review.', 'blocked':'Needs your input. Open Ctrl-a a.',
+            'error':'Agent failed. Open Ctrl-a a to inspect.', 'interrupted':'Session interrupted. Inspect Ctrl-a a or resume with Ctrl-a R.'}[r['state']],
+            '--group',f"pi-{r['id']}",'--timeout','120','--json'],text=True,capture_output=True,timeout=130)
+        if result.returncode==0: mark('notified',r,token)
+        else: mark('delivery-error',r,result.stderr[:1000] or 'Notifier failed')
+    except (OSError,subprocess.SubprocessError) as error:
+        mark('delivery-error',r,str(error)[:1000])
+    finally:
+        if pending.exists() and pending.read_text()==token: pending.unlink(missing_ok=True)
+
+def worker():
+    ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (ROOT/'worker.lock').open('a') as lock:
+        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: return
+        for r in records():
+            # Ordinary children report to parents; failures still deserve attention.
+            actionable=r['state'] in ATTENTION and not r['seen'] and not (r['child'] and r['state']=='done')
+            alert=ROOT/'notified'/r['id']
+            old=alert.read_text().strip() if alert.exists() else ''
+            pending=ROOT/'delivery'/r['id']
+            if not actionable:
+                if (old or pending.exists()) and notifier():
+                    subprocess.Popen([notifier(),'--remove',f"pi-{r['id']}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    alert.unlink(missing_ok=True)
+                continue
+            if old==r['token'] or not notifier() or os.environ.get('PI_TMUX_NOTIFICATIONS')=='off': continue
+            if pending.exists() and pending.read_text()==r['token'] and time.time()-pending.stat().st_mtime<150: continue
+            error=ROOT/'delivery-error'/r['id']
+            if error.exists() and time.time()-error.stat().st_mtime<60: continue
+            mark('delivery',r,r['token'])
+            try:
+                subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'deliver',r['id'],'--token',r['token']],
+                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+            except OSError:
+                pending.unlink(missing_ok=True)
+                raise
+
+
+def agent_process(name):
+    # Nearest ancestor running the agent binary; a second one further up means a
+    # nested agent (e.g. claude -p inside claude), which must not take over the pane.
+    table={}
+    for line in run(['ps','-A','-o','pid=,ppid=,comm=']).stdout.splitlines():
+        parts=line.split(None,2)
+        if len(parts)==3: table[int(parts[0])]=(int(parts[1]),os.path.basename(parts[2]))
+    found=[]; pid=os.getppid()
+    while pid>1 and pid in table:
+        if table[pid][1]==name: found.append(pid)
+        pid=table[pid][0]
+    return found[0] if len(found)==1 else None
+
+def hook(name):
+    # Claude Code / Codex lifecycle hook → the same records Pi's extension writes.
+    # Never prints (PermissionRequest reads stdout) and never fails the agent.
+    try: data=json.loads(sys.stdin.read() or '{}')
+    except ValueError: return
+    if not os.environ.get('TMUX') or not os.environ.get('TMUX_PANE'): return
+    event=data.get('hook_event_name',''); session_id=data.get('session_id') or ''
+    if name=='codex' and os.environ.get('CODEX_THREAD_ID','') not in ('',session_id): return
+    pid=agent_process(name)
+    if not pid: return
+    start=run(['ps','-p',str(pid),'-o','lstart=']).stdout.strip()
+    record_id=hashlib.sha256(f"{socket.gethostname()}\0{name}\0{pid}\0{start}".encode()).hexdigest()[:24]
+    path=ROOT/'agents'/f'{record_id}.json'
+    path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (ROOT/'hook.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        try: r=json.loads(path.read_text())
+        except (OSError,ValueError): r=None
+        if not r:
+            sock=run(['tmux','display-message','-p','-t',os.environ['TMUX_PANE'],'#{socket_path}']).stdout.strip()
+            if not sock: return
+            r={'version':1,'id':record_id,'owner':str(uuid.uuid4()),'turn':str(uuid.uuid4()),'pid':pid,'processStart':start,
+               'host':socket.gethostname(),'socket':sock,'pane':os.environ['TMUX_PANE'],'agent':name,'sessionId':session_id,
+               'sessionFile':data.get('transcript_path') or '','cwd':data.get('cwd') or os.getcwd(),'agentDir':None,
+               'child':False,'parentSession':None,'activityFile':None,'state':'idle','closed':False}
+            run(['tmux','set-option','-p','-t',r['pane'],'@pi_agent_id',record_id])
+        previous=r['state']
+        if event=='SessionStart' or not r.get('sessionId'):
+            # /clear and resume switch conversations inside the same process;
+            # /resume fires SessionEnd for the old one first, so reopen the record.
+            r['sessionId']=session_id or r.get('sessionId',''); r['sessionFile']=data.get('transcript_path') or r['sessionFile']
+            if event=='SessionStart': r['closed']=False
+        if event=='UserPromptSubmit': r['state']='working'; r['turn']=str(uuid.uuid4())
+        elif event=='PermissionRequest' or (event=='PreToolUse' and data.get('tool_name')=='AskUserQuestion'): r['state']='blocked'
+        elif event=='PostToolUse' and r['state']=='blocked': r['state']='working'
+        elif event=='Stop': r['state']='done'
+        elif event=='SessionEnd':
+            if data.get('reason')=='clear': r['state']='idle'
+            else:
+                r['closed']=True
+                if r['state'] in {'working','blocked'}: r['state']='interrupted'
+        r['updated']=time.time(); r['name']=os.path.basename(r['cwd']) or name
+        temp=path.with_suffix(f'.{os.getpid()}.tmp'); temp.write_text(json.dumps(r)); temp.chmod(0o600); temp.replace(path)
+    # Sounds only on transitions, so repeated Stop/PermissionRequest events stay quiet;
+    # /clear and /compact also fire SessionStart but are not a new session.
+    if event=='SessionStart' and data.get('source','startup') in {'startup','resume'}: play('start')
+    elif event=='UserPromptSubmit': play('prompt')
+    elif r['state']!=previous and r['state'] in {'done','blocked'}: play(r['state'])
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command',choices=['status','prune','ack-session','list','picker','recover','preview','ack','assert-free','reserve-session','worker','deliver','hook','sound'])
+    parser.add_argument('id',nargs='?'); parser.add_argument('--client'); parser.add_argument('--token'); args=parser.parse_args()
+    if args.command=='hook':
+        try: hook(args.id)
+        except Exception: pass
+        return
+    if args.command=='status': status()
+    elif args.command=='sound': sound(args.id)
+    elif args.command=='prune': prune(args.id)
+    elif args.command=='ack-session': ack_session(args.id)
+    elif args.command=='list': print(json.dumps(records(),indent=2))
+    elif args.command=='worker': worker()
+    elif args.command=='deliver': deliver(args.id,args.token)
+    elif args.command=='reserve-session': reserve_session(args.id)
+    elif args.command=='assert-free':
+        if any(r['live'] and os.path.realpath(r['sessionFile'])==os.path.realpath(args.id) for r in records()):
+            raise ValueError('This Pi conversation is still running. Inspect its pane in prefix a; do not launch a second writer.')
+    elif args.command in {'picker','recover'}: picker(args.client or current_client(),args.command=='recover')
+    else:
+        r=get(args.id)
+        if not r: raise ValueError('Unknown agent ID')
+        (preview if args.command=='preview' else acknowledge)(r)
+
+if __name__=='__main__':
+    try: main()
+    except (ValueError,OSError,subprocess.SubprocessError) as error:
+        print(f'tmux-agents: {error}',file=sys.stderr); sys.exit(1)

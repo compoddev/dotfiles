@@ -3,7 +3,7 @@
 export LC_ALL=en_US.UTF-8
 
 current_dir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-source $current_dir/utils.sh
+source "$current_dir/utils.sh"
 
 
 battery_percent()
@@ -21,40 +21,40 @@ battery_status()
   case $status in
     discharging|Discharging)
       # discharging, no AC
-      declare -A battery_labels=(
-        [0]="󰂎"
-        [10]="󰁺"
-        [20]="󰁻"
-        [30]="󰁼"
-        [40]="󰁽"
-        [50]="󰁾"
-        [60]="󰁿"
-        [70]="󰂀"
-        [80]="󰂁"
-        [90]="󰂂"
-        [100]="󰁹"
+      local battery_labels=(
+        "󰂎"
+        "󰁺"
+        "󰁻"
+        "󰁼"
+        "󰁽"
+        "󰁾"
+        "󰁿"
+        "󰂀"
+        "󰂁"
+        "󰂂"
+        "󰁹"
       )
-      echo "${battery_labels[$((bat_perc/10*10))]:-󰂃}"
+      echo "${battery_labels[$((bat_perc/10))]:-󰂃}"
       ;;
     high|charged|Full)
       echo "󰁹"
       ;;
     charging|Charging)
       # charging from AC
-      declare -A battery_labels=(
-        [0]="󰢟"
-        [10]="󰢜"
-        [20]="󰂆"
-        [30]="󰂇"
-        [40]="󰂈"
-        [50]="󰢝"
-        [60]="󰂉"
-        [70]="󰢞"
-        [80]="󰂊"
-        [90]="󰂋"
-        [100]="󰂅"
+      local battery_labels=(
+        "󰢟"
+        "󰢜"
+        "󰂆"
+        "󰂇"
+        "󰂈"
+        "󰢝"
+        "󰂉"
+        "󰢞"
+        "󰂊"
+        "󰂋"
+        "󰂅"
       )
-      echo "${battery_labels[$((bat_perc/10*10))]:-󰂃}"
+      echo "${battery_labels[$((bat_perc/10))]:-󰂃}"
       ;;
     ACattached)
       # drawing from AC but not charging

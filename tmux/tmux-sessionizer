@@ -1,44 +1,166 @@
-#choose project directory
-if [[ $# -eq 1 ]]; then
-    selected=$1
-else
-    selected=$(find ~/dev ~/sa -mindepth 1 -maxdepth 1 -type d | fzf)
-fi
-
-if [[ -z $selected ]]; then
-    exit 0
-fi
-
-selected_name=$(basename "$selected" | tr . _)
-session_name="projects"   # fixed session to hold all windows
-tmux_running=$(pgrep tmux)
-
-# If tmux isn't running at all, start a session with first window
-if [[ -z $TMUX ]] && [[ -z $tmux_running ]]; then
-    tmux new-session -s "$session_name" -n "$selected_name" -c "$selected"
-    exit 0
-fi
-
-# Make sure the main session exists
-if ! tmux has-session -t "$session_name" 2>/dev/null; then
-    tmux new-session -ds "$session_name"
-fi
-
-# If window already exists → just select it
-if tmux list-windows -t "$session_name" -F "#{window_name}" | grep -qx "$selected_name"; then
-    if [[ -z $TMUX ]]; then
-        tmux attach-session -t "$session_name" \; select-window -t "$selected_name"
+#!/usr/bin/env bash
+# tmux-only project picker. Compatible with macOS Bash 3.2.
+set -e
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/tmux-sessionizer"
+[[ ! -f "$config_dir/tmux-sessionizer.conf" ]] || source "$config_dir/tmux-sessionizer.conf"
+[[ ! -f ./tmux-sessionizer.conf ]] || source ./tmux-sessionizer.conf
+[[ ${TS_SEARCH_PATHS+x} ]] || TS_SEARCH_PATHS=(~/ ~/personal ~/personal/dev/env/.config)
+TS_SEARCH_PATHS+=("${TS_EXTRA_SEARCH_PATHS[@]}")
+client="${TMUX_SESSIONIZER_CLIENT:-}"
+mode=pick; kind=""; target=""; index=""; split=""
+fail() { echo "tmux-sessionizer: $*" >&2; exit 1; }
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --help|-h) cat <<'HELP'
+Usage: tmux-sessionizer [DIRECTORY | SESSION] [OPTIONS]
+  --popup                  Open the project picker in a tmux popup
+  --client CLIENT          Target the client that invoked the picker
+  --list                   Print rows for Pi's native project picker
+  --open session|directory TARGET  Open a listed target
+  -s, --session INDEX      Open TS_SESSION_COMMANDS[INDEX] at window 69+INDEX
+  --vsplit | --hsplit      Open/reuse that command in a session-local pane
+  --version                Print version
+HELP
+            exit 0;;
+        --version|-v) echo 'tmux-sessionizer 1.0.0 (tmux only)'; exit 0;;
+        --popup) mode=popup;;
+        --list) mode=list;;
+        --client) [[ $# -ge 2 ]] || fail 'missing client'; client=$2; shift;;
+        --open) [[ $# -ge 3 ]] || fail 'missing target'; mode=open; kind=$2; target=$3; shift 2;;
+        -s|--session) [[ $# -ge 2 ]] || fail 'missing command index'; index=$2; shift;;
+        --vsplit) split=-h;;
+        --hsplit) split=-v;;
+        --*) fail "unknown option: $1";;
+        *) target=$1;;
+    esac
+    shift
+done
+command -v tmux >/dev/null || fail 'tmux is not installed'
+[[ -z "$split" || -n "$index" ]] || fail 'splits require -s INDEX'
+resolve_client() {
+    [[ -z "$client" ]] || return 0
+    [[ -n ${TMUX_PANE:-} ]] || fail 'no caller pane; pass --client or run inside tmux'
+    local session candidates count
+    session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}')
+    candidates=$(tmux list-clients -F $'#{client_name}\t#{session_id}' | awk -F '\t' -v s="$session" '$2==s {print $1}')
+    count=$(printf '%s\n' "$candidates" | awk 'NF {n++} END {print n+0}')
+    [[ "$count" == 1 ]] || fail 'cannot identify one attached client; use prefix f or pass --client'
+    client=$candidates
+}
+switch_to() {
+    # Visiting a session clears its finished-agent ticks from the status bar.
+    "$HOME/.local/scripts/tmux-agents" ack-session "$1" >/dev/null 2>&1 || true
+    if [[ -n ${TMUX:-} ]]; then
+        resolve_client
+        tmux switch-client -c "$client" -t "$1"
     else
-        tmux switch-client -t "$session_name" \; select-window -t "$selected_name"
+        exec tmux attach-session -t "$1"
+    fi
+}
+rows() {
+    local entry path depth current="" directory label
+    if [[ -n "$client" ]]; then
+        current=$(tmux list-clients -F $'#{client_name}\t#{session_id}' | awk -F '\t' -v c="$client" '$1==c {print $2}')
+    elif [[ -n ${TMUX_PANE:-} ]]; then
+        current=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null || true)
+    fi
+    {
+        tmux list-sessions -F $'[TMUX] #{session_name}\t#{?@project_path,#{@project_path},#{session_path}}\tsession\t#{session_id}' 2>/dev/null || true
+        for entry in "${TS_SEARCH_PATHS[@]}"; do
+            path=$entry; depth=${TS_MAX_DEPTH:-1}
+            if [[ "$entry" =~ ^(.+):([0-9]+)$ ]]; then path=${BASH_REMATCH[1]}; depth=${BASH_REMATCH[2]}; fi
+            [[ ! -d "$path" ]] || find "$path" -mindepth 1 -maxdepth "$depth" -path '*/.git' -prune -o -type d -print
+        done | sort -u | while IFS= read -r path; do
+            [[ "$path" != *$'\t'* ]] || continue
+            directory=$(cd "$path" && pwd -P) || continue
+            label=$path
+            [[ "$path" != "$HOME/"* ]] || label="~/${path#"$HOME/"}"
+            printf '%s\t%s\tdirectory\t%s\n' "$label" "$directory" "$directory"
+        done
+    } | awk -F '\t' -v OFS='\t' -v current="$current" '
+        $3=="session" { projects[$2]=1; if ($4==current) next }
+        $3=="directory" { if (projects[$2] || directories[$2]++) next }
+        { $2=""; print }
+    '
+}
+
+session_id_for_name() {
+    tmux list-sessions -F $'#{session_id}\t#{session_name}' 2>/dev/null | awk -F '\t' -v name="$1" '$2==name {print $1; exit}'
+}
+open_directory() {
+    local directory name session session_path stored digest script initial
+    directory=$(cd "$1" && pwd -P) || fail "not a directory: $1"
+    while IFS=$'\t' read -r session session_path; do
+        [[ -n "$session" ]] || continue
+        stored=$(tmux show-option -qv -t "$session" @project_path)
+        if [[ "${stored:-$session_path}" == "$directory" ]]; then switch_to "$session"; return; fi
+    done < <(tmux list-sessions -F $'#{session_id}\t#{session_path}' 2>/dev/null || true)
+    name=$(basename "$directory" | tr '.: ' '___')
+    [[ -n "$name" ]] || name=project
+    if [[ -n "$(session_id_for_name "$name")" ]]; then
+        digest=$(printf '%s' "$directory" | shasum | cut -c1-8)
+        name="$name-$digest"
+    fi
+    script=""
+    if [[ -f "$directory/.tmux-sessionizer" ]]; then script="$directory/.tmux-sessionizer"
+    elif [[ -f "$HOME/.tmux-sessionizer" ]]; then script="$HOME/.tmux-sessionizer"; fi
+    if [[ -z "$(session_id_for_name "$name")" ]]; then
+        if [[ -n "$script" ]]; then
+            printf -v initial 'source %q; exec /bin/zsh -i' "$script"
+            tmux new-session -d -s "$name" -c "$directory" /bin/zsh -ic "$initial" || [[ -n "$(session_id_for_name "$name")" ]]
+        else
+            tmux new-session -d -s "$name" -c "$directory" || [[ -n "$(session_id_for_name "$name")" ]]
+        fi
+    fi
+    session=$(session_id_for_name "$name")
+    [[ -n "$session" ]] || fail "session could not be created: $name"
+    tmux set-option -t "$session" @project_path "$directory"
+    switch_to "$session"
+}
+if [[ "$mode" == list ]]; then rows; exit 0; fi
+if [[ "$mode" == popup ]]; then
+    [[ -n ${TMUX:-} ]] || fail 'start tmux before opening the popup'
+    resolve_client
+    printf -v popup_command '%q --client %q' "$HOME/.local/scripts/tmux-sessionizer" "$client"
+    exec tmux display-popup -c "$client" -d "$PWD" -w 80% -h 75% -EE "$popup_command"
+fi
+if [[ -n "$index" ]]; then
+    [[ "$index" =~ ^[0-9]+$ ]] || fail 'command index must be a nonnegative integer'
+    [[ "$index" -lt "${#TS_SESSION_COMMANDS[@]}" ]] || fail 'command index is outside TS_SESSION_COMMANDS'
+    [[ -n ${TMUX_PANE:-} ]] || fail 'session commands require a tmux pane'
+    resolve_client
+    session=$(tmux display-message -p -t "$TMUX_PANE" '#{session_id}')
+    cwd=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_current_path}')
+    if [[ -n "$split" ]]; then
+        pane=""
+        while read -r candidate; do
+            tag=$(tmux show-options -pqv -t "$candidate" @sessionizer_command)
+            if [[ "$tag" == "$index:$split" ]]; then pane=$candidate; break; fi
+        done < <(tmux list-panes -s -t "$session" -F '#{pane_id}')
+        if [[ -z "$pane" ]]; then
+            pane=$(tmux split-window -d "$split" -t "$TMUX_PANE" -c "$cwd" -P -F '#{pane_id}' "${TS_SESSION_COMMANDS[$index]}")
+            tmux set-option -p -t "$pane" @sessionizer_command "$index:$split"
+        fi
+        tmux switch-client -c "$client" -t "$pane"
+        tmux select-pane -t "$pane"
+    else
+        window="$session:$((69+index))"
+        if ! tmux list-windows -t "$session" -F '#{window_index}' | grep -qx "$((69+index))"; then
+            tmux new-window -d -t "$window" -c "$cwd" "${TS_SESSION_COMMANDS[$index]}"
+        fi
+        switch_to "$window"
     fi
     exit 0
 fi
-
-# Otherwise create a new window and switch to it
-tmux new-window -t "$session_name" -n "$selected_name" -c "$selected"
-if [[ -z $TMUX ]]; then
-    tmux attach-session -t "$session_name" \; select-window -t "$selected_name"
-else
-    tmux switch-client -t "$session_name" \; select-window -t "$selected_name"
+if [[ -z "$target" ]]; then
+    command -v fzf >/dev/null || fail 'fzf is not installed'
+    choice=$(rows | fzf --delimiter=$'\t' --with-nth=1 --prompt='project> ') || exit 0
+    [[ -n "$choice" ]] || exit 0
+    # The optional description column is empty; read fields without collapsing tabs.
+    kind=$(printf '%s' "$choice" | cut -f3)
+    target=$(printf '%s' "$choice" | cut -f4)
 fi
-
+if [[ "$kind" == session ]]; then switch_to "$target"
+elif [[ "$kind" == directory || -d "$target" ]]; then open_directory "$target"
+elif [[ -z "$kind" && -n "$(session_id_for_name "$target")" ]]; then switch_to "$(session_id_for_name "$target")"
+else fail "no session or directory: $target"; fi
