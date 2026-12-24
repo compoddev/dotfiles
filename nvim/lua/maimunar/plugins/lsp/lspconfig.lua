@@ -2,12 +2,10 @@ return {
 	"neovim/nvim-lspconfig",
 	event = { "BufReadPre", "BufNewFile" },
 	dependencies = {
-		"hrsh7th/cmp-nvim-lsp",
+		"saghen/blink.cmp",
 		{ "antosha417/nvim-lsp-file-operations", config = true },
 	},
 	config = function()
-		local cmp_nvim_lsp = require("cmp_nvim_lsp")
-
 		local keymap = vim.keymap -- for conciseness
 
 		local opts = { noremap = true, silent = true }
@@ -43,7 +41,7 @@ return {
 		end
 
 		-- used to enable autocompletion (assign to every lsp server config)
-		local capabilities = cmp_nvim_lsp.default_capabilities()
+		local capabilities = require("blink.cmp").get_lsp_capabilities()
 
 		-- Change the Diagnostic symbols in the sign column (gutter)
 		-- (not in youtube nvim video)
@@ -69,7 +67,6 @@ return {
 			"prismals",
 			"sqlls",
 			"pyright",
-			"ember",
 		}
 
 		local generic_config = {
@@ -133,22 +130,6 @@ return {
 			},
 		})
 
-		vim.lsp.config("svelte", {
-			capabilities = capabilities,
-			on_attach = function(client, bufnr)
-				on_attach(client, bufnr)
-
-				vim.api.nvim_create_autocmd("BufWritePost", {
-					pattern = { "*.js", "*.ts" },
-					callback = function(ctx)
-						if client.name == "svelte" then
-							client.notify("$/onDidChangeTsOrJsFile", { uri = ctx.file })
-						end
-					end,
-				})
-			end,
-		})
-
 		vim.lsp.config("lua_ls", {
 			capabilities = capabilities,
 			on_attach = on_attach,
@@ -185,7 +166,7 @@ return {
 			},
 		})
 
-		local extra_servers = { "gopls", "lua_ls", "emmet_ls", "svelte" }
+		local extra_servers = { "gopls", "lua_ls", "emmet_ls" }
 		vim.lsp.enable(extra_servers)
 	end,
 }

@@ -6,13 +6,13 @@ return {
 		"neovim/nvim-lspconfig",
 	},
 	opts = {
+		automatic_enable = { exclude = { "rust_analyzer" } }, -- rustaceanvim starts it
 		ensure_installed = {
 			"astro",
 			"bashls",
 			"html",
 			"cssls",
 			"tailwindcss",
-			"svelte",
 			"lua_ls",
 			"emmet_ls",
 			"prismals",
@@ -21,9 +21,8 @@ return {
 			"rust_analyzer",
 			"clangd",
 			"zk",
-			"vuels",
+			"vue_ls",
 			"vtsls",
-			"ember",
 		},
 	},
 }

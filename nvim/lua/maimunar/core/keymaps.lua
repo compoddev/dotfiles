@@ -74,9 +74,7 @@ keymap.set("n", "]q", "<CMD>cnext<CR>", { desc = "Go to next quickfix item" })
 keymap.set("n", "[Q", "<CMD>cfirst<CR>", { desc = "Go to first quickfix item" })
 keymap.set("n", "]Q", "<CMD>clast<CR>", { desc = "Go to last quickfix item" })
 -- Tabs
-keymap.set("n", "[t", "<CMD>tprevious<CR>", { desc = "Go to previous tab" })
-keymap.set("n", "]t", "<CMD>tnext<CR>", { desc = "Go to next tab" })
-keymap.set("n", "[T", "<CMD>tfirst<CR>", { desc = "Go to first tab" })
-keymap.set("n", "]T", "<CMD>tlast<CR>", { desc = "Go to last tab" })
+keymap.set("n", "[T", "<CMD>tabfirst<CR>", { desc = "Go to first tab" })
+keymap.set("n", "]T", "<CMD>tablast<CR>", { desc = "Go to last tab" })
 
 keymap.set("n", "<leader>bq", "<CMD>bufdo bwipeout<CR>", { desc = "Close all buffers" })

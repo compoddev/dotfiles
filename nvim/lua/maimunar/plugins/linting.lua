@@ -6,14 +6,6 @@ return {
     local lint = require("lint")
 
     lint.linters_by_ft = {
-      typescript = { "eslint_d" },
-      javascript = { "eslint_d" },
-      typescriptreact = { "eslint_d" },
-      javascriptreact = { "eslint_d" },
-      svelte = { "eslint_d" },
-      vue = { "eslint_d" },
-      mdx = { "eslint_d" },
-      handlebars = { "eslint_d" },
       python = { "pylint" },
     }
 

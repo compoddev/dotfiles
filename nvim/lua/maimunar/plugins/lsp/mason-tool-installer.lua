@@ -15,7 +15,6 @@ return {
       "gopls", -- go formatter
       "black", -- python formatter
       "pylint", -- python linter
-      "eslint_d", -- js linter
       "eslint", -- js linter
     },
   },

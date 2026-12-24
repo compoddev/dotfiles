@@ -135,6 +135,13 @@ return {
 		desc = "Toggle Zen Mode",
 	},
 	{
+		"<leader>sm",
+		function()
+			Snacks.zen.zoom()
+		end,
+		desc = "Toggle Maximized Window",
+	},
+	{
 		"]]",
 		function()
 			Snacks.words.jump(vim.v.count1)
