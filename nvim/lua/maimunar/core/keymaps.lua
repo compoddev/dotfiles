@@ -13,8 +13,11 @@ keymap.set("i", "jk", "<ESC>", { desc = "Exit insert mode with jk" })
 keymap.set("n", "<C-d>", "<C-d>zz", { desc = "Move down and center screen" })
 keymap.set("n", "<C-u>", "<C-u>zz", { desc = "Move up and center screen" })
 
--- clear search highlights
-keymap.set("n", "<leader>nh", ":nohl<CR>", { desc = "Clear search highlights" })
+-- clear search highlights and extra cursors (<C-l> does this by default, but tmux navigation uses it)
+keymap.set("n", "<leader>nh", function()
+  vim.cmd.nohlsearch()
+  vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace("nvim.multicursor"), 0, -1)
+end, { desc = "Clear search highlights and cursors" })
 
 -- delete single character without copying into register
 keymap.set("n", "x", '"_x')
