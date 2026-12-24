@@ -10,6 +10,8 @@ The bar shows one entry per tmux session with a live agent: `○ name` while any
 
 Claude Code and Codex are tracked too: their hooks (`~/.claude/settings.json`, `~/.codex/hooks.json`) call `tmux-agents hook claude|codex` on SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, Stop and SessionEnd, which writes the same records. A permission prompt or Claude's AskUserQuestion counts as blocked. `Ctrl-a R` resumes them with `claude --resume <id>` / `codex resume <id>`. Interrupting a turn with Esc fires no hook, so the bar keeps `○` until the next prompt.
 
+OpenCode reports through the same hook from `~/.config/opencode/tui-plugins/tmux-agents`, once per window, for the chats opened in that window. `Ctrl-a R` resumes it with `opencode --session <id>`. Interrupting does clear its `○`.
+
 Sounds (Claude Code and Codex only; Pi records bypass `hook`): the hook plays a random clip from `~/.local/share/tmux-agents/sounds/<event>/` on session start (not `/clear` or `/compact`), each prompt, a change to `done` and a change to `blocked`; repeated events in the same state stay quiet. `fetch-sounds` downloads the Warcraft III peon/peasant clips into `library/` and links defaults; `prompt/` starts empty. Pick clips by adding or removing symlinks into `library/`. `tmux-agents sound off|on|toggle` mutes all agents, `tmux-agents sound done` previews a folder, `TMUX_AGENTS_SOUND_VOLUME` (default 0.6) sets `afplay` volume.
 
 Pi's `tmux-agent-state.ts` writes atomic local records under `~/.local/state/tmux-agents/`. Both root sessions and restricted subagents load it. `tmux-agents` reads those records, checks process identity, and resolves current panes through `@pi_agent_id`. Missing processes become interrupted, not done.

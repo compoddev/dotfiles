@@ -1,5 +1,6 @@
 // Plays the same Warcraft III clips as the Claude Code hook (~/.local/scripts/tmux-agents):
 // a random file from ~/.local/share/tmux-agents/sounds/<event>/, silent when the folder is empty.
+// Inside tmux the tmux-agents plugin reports to that hook, which plays them, so this one stays quiet.
 // `tmux-agents sound on|off` mutes both. Keep `attention.sound` off in cli.json or sounds double up.
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
@@ -37,6 +38,7 @@ function play(event: "start" | "prompt" | "done" | "blocked", eventID?: string) 
 export default Plugin.define({
   id: "local.warcraft-sounds",
   setup(context) {
+    if (process.env.TMUX && process.env.TMUX_PANE) return
     const { data } = context
     const waiting = new Map<string, ReturnType<typeof setTimeout>>()
     let lastBlocked = 0

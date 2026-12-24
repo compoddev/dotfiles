@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local Pi/Claude/Codex attention state, tmux picker, desktop notification delivery and recovery."""
+"""Local Pi/Claude/Codex/OpenCode attention state, tmux picker, desktop notification delivery and recovery."""
 import argparse
 import fcntl
 import hashlib
@@ -21,10 +21,11 @@ ATTENTION = {'done', 'blocked', 'error', 'interrupted'}
 # One folder per event (start, prompt, done, blocked); a random clip from it plays. See fetch-sounds.
 SOUNDS = Path(os.environ.get('TMUX_AGENTS_SOUNDS', Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))/'tmux-agents/sounds'))
 SOUND_VOLUME = os.environ.get('TMUX_AGENTS_SOUND_VOLUME', '0.6')
-# Pi records come from its extension; Claude Code and Codex report through `hook <agent>`.
+# Pi records come from its extension; Claude Code, Codex and OpenCode report through `hook <agent>`.
 RESUME = {'pi': lambda r: ['pi','--session',r['sessionFile']],
           'claude': lambda r: ['claude','--resume',r['sessionId']],
-          'codex': lambda r: ['codex','resume',r['sessionId']]}
+          'codex': lambda r: ['codex','resume',r['sessionId']],
+          'opencode': lambda r: ['opencode','--session',r['sessionId']]}
 
 def agent(r):
     return r.get('agent','pi')
@@ -179,8 +180,8 @@ def recover(r,client):
 def picker(client,recovery=False):
     items=[r for r in records() if (not r['child'] if recovery else r['live'] or r['state'] in ATTENTION and not r['seen'])]
     if not items:
-        print('No tracked agent sessions. Start/restart Pi, Claude or Codex inside tmux to register it.'); time.sleep(1); return
-    lines='\n'.join(f"{r['id']}\t{'*' if not r['seen'] and r['state'] in ATTENTION else ' '} {r['state']:11} {agent(r):6} {clean(r['name'])}\t{clean(r['cwd'])}" for r in items)
+        print('No tracked agent sessions. Start/restart Pi, Claude, Codex or OpenCode inside tmux to register it.'); time.sleep(1); return
+    lines='\n'.join(f"{r['id']}\t{'*' if not r['seen'] and r['state'] in ATTENTION else ' '} {r['state']:11} {agent(r):8} {clean(r['name'])}\t{clean(r['cwd'])}" for r in items)
     helper=shlex.quote(str(Path(__file__).resolve()))
     p=subprocess.run(['fzf','--delimiter=\t','--with-nth=2,3','--prompt=Resume\u003e ' if recovery else '--prompt=Agents\u003e ',
         '--header=Enter: resume saved root (no prompt replay)' if recovery else '--header=Enter: open + acknowledge · Esc: leave unread · Ctrl-x: forget finished · Ctrl-d: forget selected',
@@ -301,7 +302,7 @@ def agent_process(name):
     return found[0] if len(found)==1 else None
 
 def hook(name):
-    # Claude Code / Codex lifecycle hook → the same records Pi's extension writes.
+    # Claude Code / Codex / OpenCode lifecycle hook → the same records Pi's extension writes.
     # Never prints (PermissionRequest reads stdout) and never fails the agent.
     try: data=json.loads(sys.stdin.read() or '{}')
     except ValueError: return
@@ -336,6 +337,7 @@ def hook(name):
         elif event=='PermissionRequest' or (event=='PreToolUse' and data.get('tool_name')=='AskUserQuestion'): r['state']='blocked'
         elif event=='PostToolUse' and r['state']=='blocked': r['state']='working'
         elif event=='Stop': r['state']='done'
+        elif event=='StopFailure': r['state']='error'
         elif event=='SessionEnd':
             if data.get('reason')=='clear': r['state']='idle'
             else:
