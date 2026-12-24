@@ -1,11 +1,21 @@
-beardedspice: (BeardedSpice) Control web-based media players with media keys
-font-fira-code: (Fira Code) [no description]
-font-meslo-lg-nerd-font: (MesloLG Nerd Font families (Meslo LG)) [no description]
-font-monaspace-nerd-font: (Monaspice Nerd Font families (Monaspace)) [no description]
-font-noto-sans: (Noto Sans) [no description]
-font-sf-pro: (San Francisco Pro, SF Pro) [no description]
-font-symbols-only-nerd-font: (Symbols Nerd Font (Symbols Only)) [no description]
-gcloud-cli: (Google Cloud CLI) Set of tools to manage resources and applications hosted on Google Cloud
+1password: (1Password) Password manager that keeps all passwords secure behind one password
+aldente: (AlDente) Menu bar tool to limit maximum charging percentage
+alt-tab: (AltTab) Enable Windows-like alt-tab
+bitwarden: (Bitwarden) Open source desktop password manager with encrypted vault and autofilling
+claude-code@latest: (Claude Code) Terminal-based AI coding assistant
+cleanshot: (CleanShot) Screen capturing tool
+codex: (Codex) OpenAI's coding agent that runs in your terminal
+devutils: (DevUtils) All-in-one toolbox for developers
+font-fira-code: (Fira Code) Monospaced coding typeface with ligatures for programming operators
+font-meslo-lg-nerd-font: (MesloLG Nerd Font families (Meslo LG)) Meslo LG patched with Nerd Fonts developer icons
+ghostty: (Ghostty) Terminal emulator that uses platform-native UI and GPU acceleration
+imageoptim: (ImageOptim) Tool to optimise images to a smaller size
+notion: (Notion) App to write, plan, collaborate, and get organised
+obsidian: (Obsidian) Knowledge base that works on top of a local folder of plain text Markdown files
+raycast: (Raycast) Control your tools with a few keystrokes
+secretive: (Secretive) Store SSH keys in the Secure Enclave
 sf-symbols: (SF Symbols) Tool that provides consistent, highly configurable symbols for apps
+shortcat: (Sproutcube Shortcat) App that enables mouse-free UI interaction
 sioyek: (Sioyek) PDF viewer designed for reading research papers and technical books
-wezterm: (WezTerm) GPU-accelerated cross-platform terminal emulator and multiplexer
+tailscale-app: (Tailscale) Mesh VPN based on WireGuard
+thunderbird: (Mozilla Thunderbird) Customizable email client

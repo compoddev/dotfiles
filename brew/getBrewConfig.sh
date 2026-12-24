@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # normal leaves
-brew leaves | tee leaves.txt | xargs brew desc --eval-all > leavesInfo.txt
+brew leaves | tee leaves.txt | xargs brew desc > leavesInfo.txt
 
 # cask apps
-brew ls --casks | tee casks.txt | xargs brew desc --eval-all > casksInfo.txt
+brew ls --casks | tee casks.txt | xargs brew desc > casksInfo.txt

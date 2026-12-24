@@ -35,7 +35,6 @@ This section gives a step-by-step process of setting up my dev environment
 - Store modules I use - Obsidian, Spotify, (optional) Trello
 - In Keyboard Shortcuts on mac set up cycle between apps to not use cmd-` but rather opt-n (mneumonic - next)
 - Window management shortcuts + notes and todo list (possibly from store) shortcuts
-- I have some scripts in the repo under `scripts/` i use with raycast like the obsidian daily note
 
 - Make sure to export your raycast info when changing a computer. I have not included it here due to privacy reasons
 
@@ -43,11 +42,10 @@ This section gives a step-by-step process of setting up my dev environment
 
 5. Terminal
 
-- wezterm (current) or ghostty
+- ghostty
 - use terminal configuration from the repo + font
 - setup zsh:
-  - p10k (oh-my-zsh): `https://github.com/romkatv/powerlevel10k`
-  - alternatively, you can use zinit for a lighter config
+  - oh-my-posh for the prompt, zinit for plugins
   - .zshrc - check repo for many features like autosuggestions, autocomplete...
   - setup ssh profiles/passwords
 - setup nvm - https://github.com/nvm-sh/nvm
@@ -65,8 +63,8 @@ This section gives a step-by-step process of setting up my dev environment
 - Docker
 - Vial - for my custom keyboard. Vial files are in the repo for importing
 - More brew software - check the file `leaves.txt` or install all with `xargs brew install < leaves.txt` (not recommended)
-- More brew casks - `cask.txt`
-- Honorable mentions of brew software - atac (alternative to postman), btop (htop alternative), bat (better cat), yazi (file explorer, config can be improved)
+- More brew casks - `casks.txt`
+- Honorable mentions of brew software - btop (htop alternative), bat (better cat), yazi (file explorer, config can be improved)
 - Fonts - I use Fira Code and MesloLGS Nerd Font Mono
 
 7. Obsidian - note-taking
@@ -88,27 +86,22 @@ This section gives a step-by-step process of setting up my dev environment
 
 ## Linking the config
 
-Managed with [stow](https://www.gnu.org/software/stow/) (`brew install stow`), run from this repo:
-
 ```sh
+brew install stow
 mkdir -p ~/.config
-stow .                                     # everything here -> ~/.config
-stow --target="$HOME" --no-folding home    # home/ -> ~
+stow .
+stow --target="$HOME" --no-folding home
 ```
-
-- `home/` holds files that live outside `~/.config` (`.zshenv`, scripts, launchd job) plus single files from apps that also store logins or state (Claude, Codex, Pi, OpenCode).
-- Always use `--no-folding` for `home/`, so apps never write logins or state into this repo.
-- After adding a file to `home/`, run the second command again. Add `-n -v` to either one to preview it. If an app replaced a link with a normal file, stow reports a conflict.
 
 ## Alternatives
 
-These are things I used to use that I have now deleted from my main configuration, however are still things someone could find use in and most configuration stays in this repo.
+These are things I used to use that I have now deleted from my main configuration, however are still things someone could find use in and most configuration is in the git history of this repo.
 
 1. Firefox - if you dont like zen, you can use firefox with a custom user.js - https://github.com/yokoffing/Betterfox
-2. iTerm - https://iterm2.com/ - I used to use iTerm2, but lately I moved to Wezterm in effort of moving towards an os-agnostic setup. I also did not utilize much of the extra features of iTerm2.
-3. I used to use aerospace, but I have moved to raycast for simplicity and velocity - I use its window management features and I use app hotkeys to switch between apps. Before aerospace, I used yabai + skhd, but if you are interested in a tiling window manager, aerospace is much better, since it doesnt need extra permissions and is slightly faster. All the configurations I used to use are available in the repo
-4. Gitui - I started using lazygit instead of it, config is still available
-5. Sketchybar - I used to use it to showcase my spaces and time, but I dropped it to save screen real estate. Instead I use a better tmux line + mneumonics for the needed spaces (opt+ T = terminal, etc, check `aerospace/aerospace.toml`)
+2. iTerm - https://iterm2.com/ - I used to use iTerm2, but I moved to Wezterm and then Ghostty in effort of moving towards an os-agnostic setup. I also did not utilize much of the extra features of iTerm2.
+3. I used to use aerospace, but I have moved to raycast for simplicity and velocity - I use its window management features and I use app hotkeys to switch between apps. Before aerospace, I used yabai + skhd, but if you are interested in a tiling window manager, aerospace is much better, since it doesnt need extra permissions and is slightly faster. All the configurations I used to use are available in the git history
+4. Gitui - I started using lazygit instead of it, config is still available in the git history
+5. Sketchybar - I used to use it to showcase my spaces and time, but I dropped it to save screen real estate. Instead I use a better tmux line + mneumonics for the needed spaces (opt+ T = terminal, etc, check `aerospace/aerospace.toml` in the git history)
    - If you are using sketchybar and aerospace/yabai, you need to add a padding on top of the page in yabai/aerospace
 
 ## Future Plans:
