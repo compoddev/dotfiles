@@ -1,5 +1,7 @@
 # TODO
 
+- OpenCode: try https://github.com/rashidrazak/opencode-status-line with Tokyo Night colors
+- OpenCode: show it in the tmux-agents bar
 - Consider gh and tuicr https://www.youtube.com/watch?v=6cqVzgVQJfE
 
 - Consider those tools;
