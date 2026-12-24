@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "theme": {
+    "name": "tokyonight",
+    "mode": "system"
+  },
+  "animations": false,
+  "session": {
+    "sidebar": "hide",
+    "scrollbar": true,
+    "thinking": "hide",
+    "grouping": "auto",
+    "markdown": "rendered",
+    "image_preview": false,
+    "permissions": "autoaccept"
+  },
+  "tabs": {
+    "mode": "off",
+    "layout": "horizontal",
+    "indicators": "status"
+  },
+  "diffs": {
+    "view": "auto",
+    "wrap": "word"
+  },
+  "attention": {
+    "notifications": false
+  },
+  "terminal": {
+    "title": true,
+    "copy": "select"
+  },
+  "plugins": [
+    "./tui-plugins/warcraft-sounds"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ ! -f '/Users/aivanov/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/aivanov/.agents/skills/impeccable/scripts/impeccable' hook",
+            "commandWindows": "cmd /c if exist \"\\Users\\aivanov\\.agents\\skills\\impeccable\\scripts\\impeccable.cmd\" \"\\Users\\aivanov\\.agents\\skills\\impeccable\\scripts\\impeccable.cmd\" hook",
+            "statusMessage": "Checking UI changes",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "Edit|Write|apply_patch"
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "command": "[ ! -f '/Users/aivanov/.agents/skills/impeccable/scripts/impeccable' ] || '/Users/aivanov/.agents/skills/impeccable/scripts/impeccable' hook",
+            "commandWindows": "cmd /c if exist \"\\Users\\aivanov\\.agents\\skills\\impeccable\\scripts\\impeccable.cmd\" \"\\Users\\aivanov\\.agents\\skills\\impeccable\\scripts\\impeccable.cmd\" hook",
+            "statusMessage": "Design deep pass",
+            "timeout": 30,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "~/.local/scripts/tmux-agents hook codex",
+            "timeout": 5,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

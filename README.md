@@ -86,6 +86,20 @@ This section gives a step-by-step process of setting up my dev environment
 - I use spicetify - https://spicetify.app/
 - Tokyo night theme, browse marketplace for good plugins, but I recommend genres and vim plugin as well as fullscreen
 
+## Linking the config
+
+Managed with [stow](https://www.gnu.org/software/stow/) (`brew install stow`), run from this repo:
+
+```sh
+mkdir -p ~/.config
+stow .                                     # everything here -> ~/.config
+stow --target="$HOME" --no-folding home    # home/ -> ~
+```
+
+- `home/` holds files that live outside `~/.config` (`.zshenv`, scripts, launchd job) plus single files from apps that also store logins or state (Claude, Codex, Pi, OpenCode).
+- Always use `--no-folding` for `home/`, so apps never write logins or state into this repo.
+- After adding a file to `home/`, run the second command again. Add `-n -v` to either one to preview it. If an app replaced a link with a normal file, stow reports a conflict.
+
 ## Alternatives
 
 These are things I used to use that I have now deleted from my main configuration, however are still things someone could find use in and most configuration stays in this repo.
@@ -100,5 +114,4 @@ These are things I used to use that I have now deleted from my main configuratio
 ## Future Plans:
 
 - I use obsidian for note-taking, but still havent done a proper setup for nvim complementing it
-- I am looking into setting up a better way to manage my dotfiles - I am considering stow and will probably be implementing this soon
 - I have started playing with an archlinux setup in my offtime, so more and more effort is put into making my setup os-agnostic

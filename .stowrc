@@ -2,3 +2,4 @@
 --ignore=old
 --ignore=brew
 --ignore=keyboard
+--ignore=home
