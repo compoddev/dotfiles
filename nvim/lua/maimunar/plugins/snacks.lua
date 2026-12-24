@@ -14,7 +14,7 @@ return {
 		picker = { enabled = true },
 		quickfile = { enabled = true },
 		words = { enabled = true },
-		zen = { enabled = true },
+		zen = { enabled = true, toggles = { dim = false } },
 	},
 	keys = require("maimunar.plugins.utils.snacks_keybindings"),
 }
