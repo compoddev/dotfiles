@@ -1,6 +1,7 @@
 # Pi in tmux
 
 - `Ctrl-a f`: project/session popup; shell, Pi and Neovim retain `Ctrl-f`.
+- `Ctrl-g`: jump to an agent from the bar; goes straight there if there is only one other.
 - `Ctrl-a a`: running agents, questions, failures and unread results. Enter opens the agent (or its parent/result) and acknowledges the event. Escape leaves it unread.
 - Cleanup: in `Ctrl-a a`, `Ctrl-x` forgets every agent whose process is gone and `Ctrl-d` forgets the selected one. From a shell: `tmux-agents prune [id]`. Pi conversation files are kept; forgotten roots just disappear from `Ctrl-a R` (use `pi --session <file>` instead).
 - `Ctrl-a R`: resume a saved root Pi conversation in a new window. This does not replay the original prompt. Resume restricted children by name from their parent.

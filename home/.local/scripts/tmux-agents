@@ -208,13 +208,35 @@ def ack_session(target):
     for name,r in by_session():
         if name==session and r['state'] in ATTENTION and not r['seen']: acknowledge(r)
 
-def status():
-    # One label per tmux session with a live agent: ○ while anything there is
-    # still running or waiting on you, ✓ once finished and not yet acknowledged.
-    sessions={}
+def in_bar():
+    # ○ while an agent is still running or waiting on you, ✓ once finished and
+    # not yet acknowledged.
     for session,r in by_session():
-        if r['state'] in {'working','waiting','blocked'}: sessions[session]='○'
-        elif r['state']=='done' and not r['seen'] and not r['child']: sessions.setdefault(session,'✓')
+        if r['state'] in {'working','waiting','blocked'}: yield '○',session,r
+        elif r['state']=='done' and not r['seen'] and not r['child']: yield '✓',session,r
+
+def jump(client):
+    # Like tmux-sessionizer, but only for the agents in the bar. Goes straight
+    # there when only one is elsewhere; those waiting on you come first.
+    here=run(['tmux','display-message','-p','-c',client,'#{pane_id}']).stdout.strip()
+    items=[x for x in in_bar() if x[2]['pane']!=here]
+    if not items:
+        print('No other agents in the bar.'); time.sleep(1); return
+    items.sort(key=lambda x: ({'blocked':0,'done':1}.get(x[2]['state'],2), -x[2]['updated']))
+    label={'blocked':'needs you'}
+    width=max(len(clean(session)) for _,session,_ in items)
+    lines='\n'.join(f"{r['id']}\t{mark} {clean(session):{width}}  {agent(r):8}  {label.get(r['state'],r['state'])}" for mark,session,r in items)
+    p=subprocess.run(['fzf','--delimiter=\t','--with-nth=2','--prompt=agent> ','--select-1'],input=lines,text=True,stdout=subprocess.PIPE)
+    if p.returncode==0 and p.stdout:
+        chosen=p.stdout.split('\t')[0]
+        open_agent(next(r for _,_,r in items if r['id']==chosen),client)
+
+def status():
+    # One label per tmux session; ○ wins when it has several agents.
+    sessions={}
+    for mark,session,_ in in_bar():
+        if mark=='○': sessions[session]=mark
+        else: sessions.setdefault(session,mark)
     print(' '.join(f"{mark} {clean(name)}" for name,mark in sessions.items()),end='')
 
 def prune(agent_id=None):
@@ -353,7 +375,7 @@ def hook(name):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['status','prune','ack-session','list','picker','recover','preview','ack','assert-free','reserve-session','worker','deliver','hook','sound'])
+    parser.add_argument('command',choices=['status','prune','ack-session','list','jump','picker','recover','preview','ack','assert-free','reserve-session','worker','deliver','hook','sound'])
     parser.add_argument('id',nargs='?'); parser.add_argument('--client'); parser.add_argument('--token'); args=parser.parse_args()
     if args.command=='hook':
         try: hook(args.id)
@@ -370,6 +392,7 @@ def main():
     elif args.command=='assert-free':
         if any(r['live'] and os.path.realpath(r['sessionFile'])==os.path.realpath(args.id) for r in records()):
             raise ValueError('This Pi conversation is still running. Inspect its pane in prefix a; do not launch a second writer.')
+    elif args.command=='jump': jump(args.client or current_client())
     elif args.command in {'picker','recover'}: picker(args.client or current_client(),args.command=='recover')
     else:
         r=get(args.id)
